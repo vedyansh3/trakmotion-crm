@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#12202F"><title>TRAKMOTION AI CRM</title>
+<style>
+:root{--ink:#12202F;--bg:#F2F5F8;--card:#fff;--line:#DCE3EA;--mut:#5E6E7E;--pri:#1F5EFF;--warn:#E8890C;--bad:#D6362F;--ok:#14935B;--r:12px}
+@media(prefers-color-scheme:dark){:root{--ink:#E8EEF4;--bg:#0C141D;--card:#15212E;--line:#26364A;--mut:#8DA0B3;--pri:#5B8CFF}}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-top:env(safe-area-inset-top)}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);margin:4px 0 12px}
+button{border:0;border-radius:10px;padding:12px 16px;background:var(--pri);color:#fff;font-weight:600;cursor:pointer;min-height:44px}
+button.ghost{background:transparent;color:var(--pri);border:1px solid var(--line)}button.sm{padding:6px 10px;min-height:34px;font-size:14px}
+button.bad{background:var(--bad)}:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+label{font-size:14px;color:var(--mut)}h1{font-size:22px;margin:0}h2{font-size:17px;margin:20px 0 8px}
+.shell{display:flex;flex-direction:column;min-height:100vh}
+main{flex:1;padding:16px 16px calc(84px + env(safe-area-inset-bottom));max-width:1100px;width:100%;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--ink);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav a{flex:1;text-align:center;color:#C8D4E0;padding:10px 4px;font-size:12px;text-decoration:none;cursor:pointer}
+nav a b{display:block;font-size:20px}nav a.on{color:#fff;box-shadow:inset 0 3px var(--pri)}
+.brand{display:none}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px;margin-bottom:8px}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}.sub{color:var(--mut);font-size:14px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px;cursor:pointer}
+.stat b{font-size:28px;display:block}.stat.warn b{color:var(--bad)}
+.pill{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--line);color:var(--ink)}.pill.hi{background:#FDE3E1;color:#9B1C16}
+.fab{position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));border-radius:99px;padding:14px 20px;box-shadow:0 4px 14px #0004;z-index:6}
+.modal{position:fixed;inset:0;background:#000A;display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px}
+.kan{display:flex;gap:10px;overflow-x:auto;padding-bottom:8px}.col{min-width:240px;flex:0 0 240px;background:var(--line);border-radius:var(--r);padding:8px}
+.col h3{font-size:14px;margin:4px 4px 8px;display:flex;justify-content:space-between}
+.tl{border-left:2px solid var(--line);margin-left:6px;padding-left:12px}.tl div{margin-bottom:10px}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:8px}.chips button{white-space:nowrap}
+.pend{background:#FFF4E0;color:#7A4A00;padding:8px 12px;border-radius:10px;font-size:14px;margin-bottom:8px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
+#toast.show{opacity:1}
+.login{max-width:380px;margin:12vh auto;padding:16px}.login h1{font-size:28px}
+@media(min-width:900px){
+ nav{top:0;bottom:auto;right:auto;width:210px;flex-direction:column;padding:16px 0}
+ nav a{text-align:left;padding:12px 20px;font-size:15px}nav a b{display:inline;margin-right:10px;font-size:16px}
+ nav a.on{box-shadow:inset 3px 0 var(--pri);background:#ffffff14}
+ .brand{display:block;color:#fff;font-weight:700;padding:4px 20px 18px;font-size:18px}.brand small{display:block;font-weight:400;color:#8DA0B3;font-size:12px}
+ main{margin-left:210px;max-width:none;width:auto;padding:24px 32px}
+ .stats{grid-template-columns:repeat(4,1fr)}.modal{align-items:center}.sheet{border-radius:16px}.fab{bottom:24px}
+ .col{flex:1 0 220px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+</style></head><body><div id="app"></div><div id="toast" role="status"></div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,addDoc,setDoc,updateDoc,onSnapshot,query,where,orderBy,limit,serverTimestamp,arrayUnion,getDocs,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+// ---- CONFIG: paste your NEW Firebase project config here ----
+// Paste your NEW Firebase project's web config here (Project settings > Your apps > Web).
+// These values are public identifiers, not secrets. Access is enforced by firestore.rules.
+const DEFAULT_CFG = null; // optional: owner may embed the PUBLIC web config here
+let firebaseConfig = DEFAULT_CFG; try { firebaseConfig = firebaseConfig || JSON.parse(localStorage.getItem("tm_fbcfg") || "null"); } catch (e) {}
+
+// Rule-based follow-up intelligence. Works with no AI provider. An AI provider
+// (Gemini) can later replace draft()/detectIntent() via a server-side function.
+const STAGES = ["New", "Contacted", "Qualified", "Proposal", "Won", "Lost"];
+
+const CATEGORIES = {
+  decision:     {label: "Decision (Yes/No)",    draft: (n, r) => `Hello ${n}! We spoke earlier regarding ${r||"GPS installation"}. As discussed, we are following up today to know whether you would like to proceed. Please confirm Yes or No.`},
+  installation: {label: "Installation date",    draft: (n) => `Hello ${n}! Your GPS installation is scheduled for today. Are you available? Please confirm your preferred time so our team can coordinate with you.`},
+  recharge:     {label: "Recharge due",         draft: (n) => `Hello ${n}! Your GPS recharge is due today. Would you like to proceed with the recharge? Please confirm and we will assist you.`},
+  payment:      {label: "Payment promised",     draft: (n, r) => `Hello ${n}! This is a reminder about the payment${r?" for "+r:""} we discussed for today. Please let us know once it is done or if you need help.`},
+  quotation:    {label: "Quotation confirmation", draft: (n) => `Hello ${n}! We shared a quotation with you earlier. Would you like to go ahead? We are happy to answer any questions.`},
+  callback:     {label: "Callback requested",   draft: (n) => `Call ${n} now: they asked for a callback today.`},
+  meeting:      {label: "Meeting / Visit",      draft: (n) => `Hello ${n}! A reminder of our meeting scheduled for today. Please confirm the time suits you.`},
+  custom:       {label: "Custom requirement",   draft: (n, r) => `Hello ${n}! Following up on: ${r||"your requirement"}. How can we help?`}
+};
+
+function draft(cat, lead, fu) {
+  const c = CATEGORIES[cat] || CATEGORIES.custom;
+  return c.draft(lead?.name || "there", fu?.requirement);
+}
+
+// Reads a customer reply. Returns {intent, confident, suggest}. Unclear => human review.
+function detectIntent(text) {
+  const t = (text || "").toLowerCase();
+  const has = (...w) => w.some(x => t.includes(x));
+  if (has("already") && has("recharge", "paid", "done")) return {intent: "already_done", confident: true, suggest: "Mark follow-up done; verify in records"};
+  if (has("tomorrow", "call me later", "next week") && !has("no")) return {intent: "reschedule", confident: true, suggest: "Create a new follow-up"};
+  if (has("busy")) return {intent: "busy", confident: true, suggest: "Reschedule a callback"};
+  if (has("details", "price", "quotation", "brochure")) return {intent: "wants_details", confident: true, suggest: "Send details, then follow up"};
+  if (has("don't want", "do not want", "not interested", "no thanks") || /^no\b/.test(t)) return {intent: "no", confident: true, suggest: "Move to Lost and record reason"};
+  if (has("later")) return {intent: "later", confident: true, suggest: "Reschedule"};
+  if (has("yes", "confirm", "go ahead", "i want", "proceed", "ok")) return {intent: "yes", confident: true, suggest: "Advance stage and create the next task"};
+  return {intent: "unclear", confident: false, suggest: "Needs an employee to review"};
+}
+
+// Local-date helpers (avoid UTC off-by-one for IST users).
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
+
+
+const $app = document.getElementById("app");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const toast = m => { const t = document.getElementById("toast"); t.textContent = m; t.className = "show"; setTimeout(() => t.className = "", 2500); };
+const isMgr = () => ["superadmin","admin","manager"].includes(S.profile?.role);
+const isAdm = () => ["superadmin","admin"].includes(S.profile?.role);
+const myTeam = () => S.profile?.teamId || "";
+const scope = () => isAdm() ? [] : (S.profile?.role === "manager" && myTeam()) ? [where("teamId","==",myTeam())] : [where("assignedTo","==",S.user.uid)];
+const teamOfUser = id => S.users.find(u => u.id === id)?.teamId || "";
+const S = {user:null, profile:null, leads:[], fus:[], users:[], view:"home", q:"", tag:"", unsubs:[]};
+
+if (!firebaseConfig?.apiKey) {
+  $app.innerHTML = `<form class="login" id="cf"><h1>TRAKMOTION AI CRM</h1><p class="pend">One-time setup: paste your Firebase web config (Firebase console > Project settings > Your apps). These are public identifiers, not secrets.</p><textarea name="c" rows="8" required placeholder='const firebaseConfig = { apiKey: "...", authDomain: "...", projectId: "...", appId: "..." };'></textarea><button style="width:100%">Save and open</button></form>`;
+  document.getElementById("cf").onsubmit = e => { e.preventDefault(); const o = {};
+    for (const m of e.target.c.value.matchAll(/(\w+)\s*:\s*["']([^"']+)["']/g)) o[m[1]] = m[2];
+    if (!o.apiKey || !o.projectId || !o.appId) return toast("apiKey, projectId and appId are needed");
+    localStorage.setItem("tm_fbcfg", JSON.stringify(o)); location.reload(); };
+  throw new Error("Firebase not configured");
+}
+const fb = initializeApp(firebaseConfig), auth = getAuth(fb), db = getFirestore(fb);
+
+onAuthStateChanged(auth, async u => {
+  S.unsubs.forEach(f => f()); S.unsubs = [];
+  S.user = u;
+  if (!u) return loginView();
+  S.unsubs.push(onSnapshot(doc(db, "users", u.uid), snap => {
+    S.profile = snap.exists() ? {id: u.uid, ...snap.data()} : null;
+    if (!S.profile) return setDoc(doc(db,"users",u.uid), {email:u.email, name:u.email.split("@")[0], role:"employee", active:false, createdAt:serverTimestamp()});
+    if (!S.profile.active) return pendingView();
+    const key = S.profile.role + "|" + myTeam();
+    if (S.started && S.key !== key) return location.reload();
+    S.key = key; startData();
+  }, e => toast(e.message)));
+});
+
+function startData() {
+  if (S.started) return render(); S.started = true; extraData();
+  const mine = scope();
+  S.unsubs.push(onSnapshot(query(collection(db,"leads"),...mine,orderBy("createdAt","desc"),limit(500)), s => { S.leads = s.docs.map(d=>({id:d.id,...d.data()})); render(); }, e => toast(e.message)));
+  S.unsubs.push(onSnapshot(query(collection(db,"followups"),...mine,orderBy("date","asc"),limit(500)), s => { S.fus = s.docs.map(d=>({id:d.id,...d.data()})); render(); }, e => toast(e.message)));
+  const uq = isAdm() ? collection(db,"users") : (S.profile.role === "manager" && myTeam()) ? query(collection(db,"users"),where("teamId","==",myTeam())) : null;
+  if (uq) S.unsubs.push(onSnapshot(uq, s => { S.users = s.docs.map(d=>({id:d.id,...d.data()})); render(); }, e => toast(e.message)));
+  else { S.users = [S.profile]; render(); }
+}
+
+function loginView(err="") {
+  S.started = false;
+  $app.innerHTML = `<form class="login" id="lf"><h1>TRAKMOTION</h1><p class="sub">Smart CRM. Intelligent Automation. Faster Growth.</p>
+  <label>Email<input name="e" type="email" autocomplete="username" required></label>
+  <label>Password<input name="p" type="password" autocomplete="current-password" minlength="6" required></label>
+  ${err?`<p style="color:var(--bad)">${esc(err)}</p>`:""}
+  <button style="width:100%">Log in</button><p><button type="button" class="ghost" id="su" style="width:100%">Request an account</button></p><p><button type="button" class="ghost sm" id="rs">Change Firebase setup</button></p></form>`;
+  const go = fn => async ev => { const f = document.querySelector("#lf"); try { await fn(auth, f.e.value, f.p.value); } catch(e) { loginView(e.message.replace("Firebase: ","")); } };
+  document.getElementById("lf").onsubmit = ev => { ev.preventDefault(); go(signInWithEmailAndPassword)(); };
+  document.getElementById("su").onclick = go(createUserWithEmailAndPassword);
+  document.getElementById("rs").onclick = () => { if (confirm("Reset Firebase setup on this device?")) { localStorage.removeItem("tm_fbcfg"); location.reload(); } };
+}
+function pendingView() {
+  $app.innerHTML = `<div class="login"><h1>TRAKMOTION</h1><p class="pend">Your account is waiting for approval. Ask an admin to activate it.</p><button id="lo">Log out</button></div>`;
+  document.getElementById("lo").onclick = () => signOut(auth);
+}
+
+const NAV = [["home","🏠","Home"],["leads","👥","Leads"],["pipe","📊","Pipeline"],["fu","⏰","Follow-ups"],["more","☰","More"]];
+function render() {
+  if (!S.profile?.active) return;
+  const nav = NAV;
+  const views = {home:homeV, leads:leadsV, pipe:pipeV, fu:fuV, ...EXTRA};
+  $app.innerHTML = `<div class="shell"><nav><div class="brand">TRAKMOTION<small>AI CRM</small></div>${nav.map(([k,i,l])=>`<a data-v="${k}" class="${(S.view===k||(k==="more"&&!["home","leads","pipe","fu"].includes(S.view)))?"on":""}"><b>${i}</b>${l}</a>`).join("")}</nav>
+  <main>${(views[S.view]||homeV)()}</main><button class="fab" id="addlead">+ Add lead</button></div>`;
+  document.querySelectorAll("nav a").forEach(a => a.onclick = () => { S.view = a.dataset.v; render(); });
+  document.getElementById("addlead").onclick = () => leadForm();
+  bind(); bind2();
+}
+
+const t0 = today();
+const due = f => f.status === "scheduled" || f.status === "paused";
+const todayFus = () => S.fus.filter(f => due(f) && f.date === today());
+const overdue = () => S.fus.filter(f => due(f) && f.date < today());
+const uname = id => S.users.find(u=>u.id===id)?.name || "Unassigned";
+
+function homeV() {
+  const nw = S.leads.filter(l => l.createdAt?.toDate && l.createdAt.toDate().toDateString() === new Date().toDateString()).length;
+  return `<div class="top"><h1>Hello, ${esc(S.profile.name)}</h1><button class="ghost sm" id="lo">Log out</button></div>
+  <div class="stats">
+   <div class="stat" data-go="fu"><b>${todayFus().length}</b>Today's follow-ups</div>
+   <div class="stat warn" data-go="fu"><b>${overdue().length}</b>Overdue</div>
+   <div class="stat" data-go="leads"><b>${nw}</b>New leads today</div>
+   <div class="stat" data-go="leads"><b>${S.leads.length}</b>Total leads</div>
+   <div class="stat" data-go="pipe"><b>₹${S.leads.filter(l=>!["Won","Lost"].includes(l.stage)).reduce((a,l)=>a+(+l.value||0),0).toLocaleString("en-IN")}</b>Open pipeline value</div>
+   <div class="stat" data-go="pipe"><b>${S.leads.filter(l=>l.stage==="Won").length}</b>Won</div>
+  </div><h2>Do these now</h2>${[...overdue(),...todayFus()].map(fuCard).join("") || `<p class="sub">Nothing due. Add a lead or schedule a follow-up.</p>`}`;
+}
+
+function leadsV() {
+  const tags = [...new Set(S.leads.flatMap(l => l.tags||[]))];
+  const q = S.q.toLowerCase();
+  const list = S.leads.filter(l => (!S.tag || (l.tags||[]).includes(S.tag)) && (!q || [l.name,l.phone,l.company,l.district].join(" ").toLowerCase().includes(q)));
+  return `<div class="top"><h1>Leads</h1></div><input id="q" type="search" placeholder="Search name, phone, company, district" value="${esc(S.q)}">
+  <div class="chips"><button class="${S.tag?"ghost":""} sm" data-tag="">All</button>${tags.map(t=>`<button class="sm ${S.tag===t?"":"ghost"}" data-tag="${esc(t)}">${esc(t)}</button>`).join("")}</div>
+  ${list.map(l=>`<div class="card" data-lead="${l.id}"><div class="row"><b>${esc(l.name)}</b><span class="pill ${l.priority==="high"?"hi":""}">${esc(l.stage)}</span></div>
+  <div class="sub">${esc(l.phone)} ${l.company?"· "+esc(l.company):""} ${l.district?"· "+esc(l.district):""}</div></div>`).join("") || `<p class="sub">No leads match. Tap “+ Add lead”.</p>`}`;
+}
+
+function pipeV() {
+  return `<div class="top"><h1>Pipeline</h1></div><div class="kan">${STAGES.map(s => {
+    const ls = S.leads.filter(l => (l.stage||"New") === s);
+    return `<div class="col" data-stage="${s}"><h3><span>${s} (${ls.length})</span><span>₹${ls.reduce((a,l)=>a+(+l.value||0),0).toLocaleString("en-IN")}</span></h3>
+    ${ls.map(l=>`<div class="card" draggable="true" data-drag="${l.id}" data-lead="${l.id}"><b>${esc(l.name)}</b><div class="sub">${esc(l.company||l.phone)}</div></div>`).join("")}</div>`;}).join("")}</div>
+  <p class="sub">Drag cards between stages on desktop. On mobile, open a lead and change its stage.</p>`;
+}
+
+const fuCard = f => `<div class="card"><div class="row"><b>${esc(f.leadName)}</b><span class="pill">${esc(CATEGORIES[f.category]?.label||f.category)}</span></div>
+ <div class="sub">${esc(f.date)} ${esc(f.time||"")} · ${esc(f.status)}${isMgr()?" · "+esc(uname(f.assignedTo)):""}</div>
+ ${f.statement?`<div>“${esc(f.statement)}”</div>`:""}
+ <div class="pend" style="margin-top:8px"><b>Suggested message (not sent — WhatsApp not connected):</b><br>${esc(f.aiDraft)}</div>
+ <div class="row" style="flex-wrap:wrap;justify-content:flex-start">${f.status!=="done"?`<button class="sm" data-done="${f.id}">Done</button><button class="ghost sm" data-resched="${f.id}">Reschedule</button><button class="ghost sm" data-pause="${f.id}">${f.status==="paused"?"Resume":"Pause"}</button><button class="ghost sm" data-reply="${f.id}">Log reply</button><button class="ghost sm" data-cancel="${f.id}">Cancel</button>`:""}
+ <a class="ghost sm" style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;color:var(--pri);text-decoration:none" href="tel:${esc(f.phone||"")}">Call</a></div></div>`;
+
+function fuV() {
+  const sec = (t, a) => `<h2>${t} (${a.length})</h2>${a.map(fuCard).join("")||`<p class="sub">None</p>`}`;
+  return `<div class="top"><h1>Follow-ups</h1></div>${sec("Overdue",overdue())}${sec("Today",todayFus())}
+  ${sec("Upcoming",S.fus.filter(f=>due(f)&&f.date>today()))}${sec("Completed",S.fus.filter(f=>f.status==="done").slice(-20).reverse())}
+  <div class="pend">Scheduled sending runs only while a person has the CRM open. Automatic sending at the due time needs a server scheduler (see README).</div>`;
+}
+
+function canEditUser(u) { if (u.id === S.user.uid) return false; if (S.profile.role === "superadmin") return true; return S.profile.role === "admin" && ["employee","manager"].includes(u.role); }
+function teamV() {
+  return `<div class="top"><h1>Team</h1></div>${S.users.map(u => { const ed = canEditUser(u); return `<div class="card"><div class="row"><div><b>${esc(u.name)}</b><div class="sub">${esc(u.email)} · team: ${esc(u.teamId||"-")}</div></div>
+  ${ed ? `<div>${S.profile.role==="superadmin" ? `<select data-role="${u.id}" style="margin:0">${["employee","manager","admin","superadmin"].map(r=>`<option ${u.role===r?"selected":""}>${r}</option>`).join("")}</select>` : `<span class="pill">${esc(u.role)}</span>`}
+  <input data-team="${u.id}" placeholder="team id" value="${esc(u.teamId||"")}" style="margin:6px 0" maxlength="40">
+  <label><input type="checkbox" style="width:auto;margin:0 6px" data-active="${u.id}" ${u.active?"checked":""}>Active</label></div>` : `<span class="pill">${esc(u.role)}${u.active?"":" · pending"}</span>`}</div></div>`; }).join("")}
+  <p class="sub">Role, active and team changes are saved in the audit log. Only Super Admin can change roles.</p>`;
+}
+async function userChange(id, patch, note) {
+  const u = S.users.find(x => x.id === id); if (!u) return; const nu = {...u, ...patch};
+  const ref = doc(collection(db,"auditLogs")), b = writeBatch(db);
+  b.set(ref, {target:id, actor:S.user.uid, actorName:S.profile.name, fromRole:u.role, toRole:nu.role, fromActive:!!u.active, toActive:!!nu.active, note, at:serverTimestamp()});
+  b.update(doc(db,"users",id), {...patch, lastAuditId:ref.id});
+  try { await b.commit(); toast("Saved"); } catch (e) { toast(e.message); }
+}
+
+function modal(html) {
+  const m = document.createElement("div"); m.className = "modal"; m.innerHTML = `<div class="sheet">${html}</div>`;
+  m.onclick = e => { if (e.target === m) m.remove(); }; document.body.appendChild(m); return m;
+}
+
+function leadForm(l = {}) {
+  const m = modal(`<h1>${l.id?"Edit lead":"Add lead"}</h1><form id="lf2">
+  <label>Name<input name="name" required value="${esc(l.name)}"></label>
+  <label>Phone<input name="phone" type="tel" inputmode="tel" required value="${esc(l.phone)}"></label>
+  <label>Company<input name="company" value="${esc(l.company)}"></label>
+  <label>District<input name="district" value="${esc(l.district)}"></label>
+  <label>Source<select name="source">${["Walk-in","Call","Website","Referral","Dealer","Other"].map(x=>`<option ${l.source===x?"selected":""}>${x}</option>`).join("")}</select></label>
+  <label>Estimated value (₹)<input name="value" type="number" inputmode="numeric" min="0" value="${esc(l.value)}"></label>
+  <label>Tags (comma separated)<input name="tags" value="${esc((l.tags||[]).join(", "))}"></label>
+  <label>Priority<select name="priority">${["normal","high"].map(x=>`<option ${l.priority===x?"selected":""}>${x}</option>`).join("")}</select></label>
+  ${isMgr()?`<label>Assigned to<select name="assignedTo">${S.users.filter(u=>u.active).map(u=>`<option value="${u.id}" ${(l.assignedTo||S.user.uid)===u.id?"selected":""}>${esc(u.name)}</option>`).join("")}</select></label>`:""}
+  <button style="width:100%">Save</button></form>`);
+  m.querySelector("form").onsubmit = async ev => {
+    ev.preventDefault(); const f = ev.target;
+    const phone = f.phone.value.replace(/[^\d+]/g,"");
+    const dup = S.leads.find(x => x.id !== l.id && x.phone === phone);
+    if (dup && !confirm(`${dup.name} already uses this number. Save anyway?`)) return;
+    const data = {name:f.name.value.trim(), phone, company:f.company.value.trim(), district:f.district.value.trim(), source:f.source.value,
+      value:+f.value.value||0, tags:f.tags.value.split(",").map(s=>s.trim()).filter(Boolean), priority:f.priority.value};
+    const to = f.assignedTo?.value || l.assignedTo || S.user.uid;
+    try {
+      if (l.id) { if (to !== l.assignedTo) { data.assignedTo = to; data.teamId = teamOfUser(to); } await updateDoc(doc(db,"leads",l.id), data); await log(l.id,"Lead edited"); }
+      else { const r = await addDoc(collection(db,"leads"), {...data, assignedTo:to, teamId:(to===S.user.uid ? myTeam() : teamOfUser(to)), stage:"New", status:"open", createdAt:serverTimestamp(), createdBy:S.user.uid}); await log(r.id,"Lead created"); }
+      m.remove(); toast("Saved");
+    } catch(e) { toast(e.message); }
+  };
+}
+const log0 = (leadId, text) => addDoc(collection(db,"leads",leadId,"activities"), {text:String(text).slice(0,1000), by:S.user.uid, byName:S.profile.name, at:serverTimestamp()});
+
+async function leadDetail(id) {
+  const l = S.leads.find(x => x.id === id); if (!l) return;
+  let acts = []; try { acts = (await getDocs(query(collection(db,"leads",id,"activities"),orderBy("at","desc"),limit(50)))).docs.map(d=>d.data()); } catch (e) { toast("Timeline unavailable: " + e.message); }
+  const m = modal(`<div class="row"><h1>${esc(l.name)}</h1><a href="tel:${esc(l.phone)}"><button class="sm">Call</button></a></div>
+  <p class="sub">${esc(l.phone)} ${l.company?"· "+esc(l.company):""} ${l.district?"· "+esc(l.district):""}<br>${(l.tags||[]).map(t=>`<span class="pill">${esc(t)}</span> `).join("")}</p>
+  <label>Stage<select id="stg">${STAGES.map(s=>`<option ${l.stage===s?"selected":""}>${s}</option>`).join("")}</select></label>
+  <div id="lost"></div>
+  <div class="row"><button id="nfu" style="flex:1">Schedule follow-up</button><button class="ghost" id="ed">Edit</button></div>
+  <h2>Timeline</h2><div class="tl">${acts.map(a=>`<div><b>${esc(a.text)}</b><div class="sub">${esc(a.byName||"")} · ${a.at?.toDate?a.at.toDate().toLocaleString():""}</div></div>`).join("")||`<p class="sub">No activity yet.</p>`}</div>`);
+  m.querySelector("#stg").onchange = async e => {
+    let reason = ""; if (e.target.value === "Lost") { reason = (prompt("Why was this lead lost?") || "").slice(0,300); }
+    await updateDoc(doc(db,"leads",id), {stage:e.target.value, status:e.target.value==="Lost"?"lost":e.target.value==="Won"?"won":"open", lostReason:reason});
+    await log(id, `Stage: ${l.stage||"New"} → ${e.target.value}${reason?" ("+reason+")":""}`); toast("Stage updated"); m.remove();
+  };
+  m.querySelector("#ed").onclick = () => { m.remove(); leadForm(l); };
+  m.querySelector("#nfu").onclick = () => { m.remove(); fuForm(l); };
+}
+
+function fuForm(l) {
+  const m = modal(`<h1>Follow-up for ${esc(l.name)}</h1><form>
+  <label>What did the customer say?<textarea name="statement" rows="2" placeholder="e.g. Call me on the 15th, I will confirm installation"></textarea></label>
+  <label>Purpose<select name="cat">${Object.entries(CATEGORIES).map(([k,c])=>`<option value="${k}">${c.label}</option>`).join("")}</select></label>
+  <label>Date<input name="date" type="date" min="${today()}" required></label>
+  <label>Preferred time<input name="time" type="time" value="10:00"></label>
+  <label>Customer requirement<input name="req" placeholder="e.g. GPS for 3 trucks"></label>
+  <label>Next action<input name="next"></label>
+  <label>Priority<select name="pr"><option>normal</option><option>high</option></select></label>
+  <button style="width:100%">Save follow-up</button></form>`);
+  m.querySelector("form").onsubmit = async ev => {
+    ev.preventDefault(); const f = ev.target;
+    const fu = {leadId:l.id, leadName:l.name, phone:l.phone, category:f.cat.value, date:f.date.value, time:f.time.value, statement:f.statement.value.trim(),
+      requirement:f.req.value.trim(), nextAction:f.next.value.trim(), priority:f.pr.value, assignedTo:l.assignedTo, teamId:l.teamId||"", status:"scheduled", createdAt:serverTimestamp(), createdBy:S.user.uid, history:[]};
+    fu.aiDraft = draft(fu.category, l, fu);
+    try { await addDoc(collection(db,"followups"), fu); await updateDoc(doc(db,"leads",l.id), {nextFollowUp:fu.date});
+      await log(l.id, `Follow-up scheduled for ${fu.date}: ${CATEGORIES[fu.category].label}`); m.remove(); toast("Follow-up scheduled"); } catch(e) { toast(e.message); }
+  };
+}
+
+const fuUpdate = async (id, patch, text) => {
+  const f = S.fus.find(x=>x.id===id);
+  await updateDoc(doc(db,"followups",id), {...patch, history: arrayUnion({text, by:S.profile.name, at:new Date().toISOString()})});
+  await log(f.leadId, `${text} (${CATEGORIES[f.category]?.label})`);
+};
+
+function bind() {
+  document.getElementById("lo")?.addEventListener("click", () => signOut(auth));
+  document.querySelectorAll("[data-go]").forEach(e => e.onclick = () => { S.view = e.dataset.go; render(); });
+  document.querySelectorAll("[data-lead]").forEach(e => e.onclick = () => leadDetail(e.dataset.lead));
+  const q = document.getElementById("q"); if (q) q.oninput = () => { S.q = q.value; const p = q.selectionStart; render(); const n = document.getElementById("q"); n.focus(); n.setSelectionRange(p,p); };
+  document.querySelectorAll("[data-tag]").forEach(b => b.onclick = () => { S.tag = b.dataset.tag; render(); });
+  document.querySelectorAll("[data-drag]").forEach(c => c.ondragstart = e => e.dataTransfer.setData("id", c.dataset.drag));
+  document.querySelectorAll(".col").forEach(c => { c.ondragover = e => e.preventDefault();
+    c.ondrop = async e => { e.preventDefault(); const id = e.dataTransfer.getData("id"), l = S.leads.find(x=>x.id===id), s = c.dataset.stage;
+      if (!l || l.stage === s) return; await updateDoc(doc(db,"leads",id), {stage:s, status:s==="Lost"?"lost":s==="Won"?"won":"open"}); await log(id, `Stage: ${l.stage||"New"} → ${s}`); }; });
+  const on = (sel, fn) => document.querySelectorAll(`[data-${sel}]`).forEach(b => b.onclick = e => { e.stopPropagation(); fn(b.dataset[sel]).catch(x => toast(x.message)); });
+  on("done", id => fuUpdate(id, {status:"done", completedAt:serverTimestamp()}, "Follow-up completed"));
+  on("cancel", id => confirm("Cancel this follow-up?") ? fuUpdate(id, {status:"cancelled"}, "Follow-up cancelled") : Promise.resolve());
+  on("pause", id => { const p = S.fus.find(x=>x.id===id).status==="paused"; return fuUpdate(id, {status:p?"scheduled":"paused"}, p?"Automation resumed":"Automation paused"); });
+  on("resched", id => { const d = prompt("New date (YYYY-MM-DD)", today()); return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? fuUpdate(id, {date:d}, `Rescheduled to ${d}`) : Promise.resolve(); });
+  on("reply", async id => { let r = prompt("Paste or type the customer's reply"); if (!r) return; r = r.slice(0,900); const i = detectIntent(r);
+    await fuUpdate(id, {lastReply:r, lastIntent:i.intent, needsHuman:!i.confident}, `Customer replied: “${r}” → ${i.intent}. ${i.suggest}`);
+    alert(`Detected: ${i.intent}\nSuggested: ${i.suggest}\n\nNothing was changed automatically. Update the stage yourself.`); });
+  document.querySelectorAll("[data-role]").forEach(s => s.onchange = () => userChange(s.dataset.role, {role:s.value}, "role -> "+s.value));
+  document.querySelectorAll("[data-active]").forEach(s => s.onchange = () => userChange(s.dataset.active, {active:s.checked}, "active -> "+s.checked));
+  document.querySelectorAll("[data-team]").forEach(s => s.onchange = () => userChange(s.dataset.team, {teamId:s.value.trim().toLowerCase().replace(/[^a-z0-9_-]/g,"").slice(0,40)}, "team -> "+s.value));
+}
+
+// ======== EXTRA MODULES (v0.2) ========
+const PROB={New:.1,Contacted:.2,Qualified:.4,Proposal:.6,Won:1,Lost:0}, prob=s=>PROB[s]??.3;
+const fmt=n=>"₹"+Math.round(n||0).toLocaleString("en-IN");
+Object.assign(S,{quotes:[],calls:[],autos:[]});
+const leadSel=()=>S.leads.map(l=>`<option value="${l.id}">${esc(l.name)} (${esc(l.phone)})</option>`).join("");
+const hdr=t=>`<div class="top"><h1>${t}</h1><button class="ghost sm" data-go="more">← More</button></div>`;
+function extraData(){
+  const mine=scope();
+  const mk=(c,k,x=[])=>S.unsubs.push(onSnapshot(query(collection(db,c),...x),s=>{S[k]=s.docs.map(d=>({id:d.id,...d.data()}));render()},e=>toast(e.message)));
+  mk("quotes","quotes",mine);mk("calls","calls",mine);mk("automations","autos");
+  S.unsubs.push(onSnapshot(doc(db,"settings","main"),s=>{if(s.exists()&&s.data().stages?.length)STAGES.splice(0,STAGES.length,...s.data().stages);render()},()=>{}));
+}
+const log=async(id,t)=>{await log0(id,t);const m=t.match(/→ ([^(]+)/);
+  if(t==="Lead created")setTimeout(()=>runAutos("created",id,""),1500);
+  else if(t.startsWith("Stage:")&&m)setTimeout(()=>runAutos("stage",id,m[1].trim()),1500);};
+// Automations run on the device of the person who triggers the event. Each rule fires once per lead per trigger/stage.
+// The log is written in the SAME batch that marks the rule done (rules require this, so logs cannot be fabricated).
+async function runAutos(ev,id,stage){
+  const l=S.leads.find(x=>x.id===id);if(!l)return;
+  for(const a of S.autos.filter(a=>a.enabled&&a.trigger===ev&&(!a.stage||a.stage===stage))){
+    const key=`${a.id}:${ev}:${stage}`;if((l.autoDone||[]).includes(key))continue;
+    let res="ok";const up={autoDone:arrayUnion(key)};
+    try{
+      if(a.action==="add_tag")up.tags=arrayUnion(a.value);
+      else{const d=new Date();d.setDate(d.getDate()+(+a.days||1));const ds=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+        await addDoc(collection(db,"followups"),{leadId:id,leadName:l.name,phone:l.phone,category:"callback",date:ds,time:"10:00",statement:"",requirement:a.value||"",nextAction:"",priority:"normal",assignedTo:l.assignedTo,teamId:l.teamId||"",status:"scheduled",createdAt:serverTimestamp(),createdBy:S.user.uid,history:[],aiDraft:draft("callback",l,{})});}
+      await log0(id,`Automation “${a.name}” ran`);
+    }catch(e){res=("error: "+e.message).slice(0,300)}
+    try{const b=writeBatch(db);b.update(doc(db,"leads",id),up);
+      b.set(doc(collection(db,"autologs")),{auto:a.name,autoId:a.id,leadId:id,key,res,at:serverTimestamp(),by:S.user.uid});await b.commit();
+    }catch(e){toast(e.message)}
+  }
+}
+const qcalc=q=>{const sub=q.items.reduce((a,i)=>a+i.qty*i.price,0),disc=sub*(q.discount||0)/100,tax=(sub-disc)*(q.tax||0)/100;return{sub,disc,tax,total:sub-disc+tax}};
+function csvParse(t){const rows=[];let r=[],c="",q=false;for(let i=0;i<t.length;i++){const ch=t[i];
+  if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}
+  else if(ch=='"')q=true;else if(ch==","){r.push(c);c=""}
+  else if(ch=="\n"||ch=="\r"){if(ch=="\r"&&t[i+1]=="\n")i++;r.push(c);rows.push(r);r=[];c=""}else c+=ch}
+  if(c||r.length){r.push(c);rows.push(r)}return rows.filter(x=>x.some(v=>v.trim()))}
+const csvCell=v=>{v=String(v??"");if(/^[=+\-@]/.test(v))v="'"+v;return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+function assist(q){q=q.toLowerCase();const od=overdue(),td=todayFus();
+  const list=a=>a.slice(0,10).map(f=>`• ${f.leadName} — ${CATEGORIES[f.category]?.label}, ${f.date}`).join("\n");
+  if(q.includes("employee")){const c={};od.forEach(f=>c[uname(f.assignedTo)]=(c[uname(f.assignedTo)]||0)+1);const r=Object.entries(c).sort((a,b)=>b[1]-a[1]);
+    return r.length?"Overdue follow-ups per employee:\n"+r.map(([n,k])=>`• ${n}: ${k}`).join("\n")+"\n\nWhy: the follow-up date has passed and it is not marked done.":"No employee has overdue follow-ups."}
+  if(q.includes("urgent")||q.includes("overdue")||q.includes("need"))return od.length+td.length?`${od.length} overdue, ${td.length} due today:\n${list([...od,...td])}\n\nWhy: overdue first because delay lowers the chance of closing.`:"Nothing urgent right now.";
+  if(q.includes("respond")){const n=S.fus.filter(f=>f.needsHuman&&f.status!=="done"),nf=S.leads.filter(l=>!["Won","Lost"].includes(l.stage)&&!l.nextFollowUp);
+    return `${n.length} replies need a human.\n${n.map(f=>"• "+f.leadName).join("\n")}\n\n${nf.length} open leads have no follow-up scheduled:\n${nf.slice(0,10).map(l=>"• "+l.name).join("\n")}`}
+  if(q.includes("pipeline")||q.includes("perform")){const w=S.leads.filter(l=>l.stage==="Won").length,l2=S.leads.filter(l=>l.stage==="Lost").length;
+    return `Single pipeline: ${w} won, ${l2} lost, win rate ${w+l2?Math.round(100*w/(w+l2)):0}%. Weighted open value ${fmt(S.leads.reduce((a,l)=>a+(+l.value||0)*prob(l.stage),0))}. (Multiple pipelines are not built yet.)`}
+  if(q.includes("next")||q.includes("what should")){const f=[...od,...td][0];return f?`Start with ${f.leadName}: ${CATEGORIES[f.category]?.label} (${f.date}). Suggested message:\n${f.aiDraft}`:"No due follow-ups. Pick an open lead without a follow-up and schedule one."}
+  return "I can answer: urgent follow-ups, employees with overdue tasks, customers who haven't responded, pipeline performance, what to do next. (Rule-based; Gemini is not connected.)"}
+const MENU=[["calls","📞","Call log"],["quo","🧾","Quotations"],["rep","📈","Reports"],["auto","⚡","Automations"],["ast","🤖","AI assistant"],["wa","💬","WhatsApp"],["io","⇅","Import / Export"],["stg","🧩","Pipeline stages"]];
+const EXTRA={
+more:()=>`<div class="top"><h1>More</h1></div>${[...MENU,...(isMgr()?[["team","⚙️","Team"]]:[]),...(isAdm()?[["upg","🛠️","Upgrade data"]]:[])].map(([k,i,l])=>`<div class="card" data-go="${k}"><b>${i} ${l}</b></div>`).join("")}`,
+calls:()=>`${hdr("Call log")}<button id="nc" style="width:100%;margin-bottom:8px">+ Log a call</button>${S.calls.slice().sort((a,b)=>(b.at?.seconds||0)-(a.at?.seconds||0)).map(c=>`<div class="card"><div class="row"><b>${esc(c.leadName)}</b><span class="pill">${esc(c.outcome)}</span></div><div class="sub">${c.mins?c.mins+" min · ":""}${c.at?.toDate?c.at.toDate().toLocaleString():""} · ${esc(uname(c.assignedTo))}</div>${esc(c.notes)}</div>`).join("")||`<p class="sub">No calls logged. Duration is entered by hand; no telephony is connected.</p>`}`,
+quo:()=>`${hdr("Quotations")}<button id="nq" style="width:100%;margin-bottom:8px">+ New quotation</button>${S.quotes.slice().sort((a,b)=>(b.at?.seconds||0)-(a.at?.seconds||0)).map(q=>`<div class="card"><div class="row"><b>${esc(q.no)} · ${esc(q.leadName)}</b><b>${fmt(qcalc(q).total)}</b></div><div class="sub">Valid till ${esc(q.validTill)}</div>
+ <div class="row"><select data-qs="${q.id}" style="margin:0">${["draft","sent","accepted","rejected","expired"].map(s=>`<option ${q.status===s?"selected":""}>${s}</option>`).join("")}</select><button class="ghost sm" data-qp="${q.id}">Print / PDF</button></div></div>`).join("")||`<p class="sub">No quotations yet.</p>`}`,
+rep:()=>{const L=S.leads,won=L.filter(l=>l.stage==="Won"),lost=L.filter(l=>l.stage==="Lost"),open=L.filter(l=>!["Won","Lost"].includes(l.stage));
+ const grp=(a,f)=>Object.entries(a.reduce((m,x)=>(m[f(x)||"—"]=(m[f(x)||"—"]||0)+1,m),{})).sort((x,y)=>y[1]-x[1]);
+ const tbl=r=>r.map(([k,v])=>`<div class="row"><span>${esc(k)}</span><b>${v}</b></div>`).join("")||`<p class="sub">No data</p>`;
+ return `${hdr("Reports")}<div class="stats"><div class="stat"><b>${won.length+lost.length?Math.round(100*won.length/(won.length+lost.length)):0}%</b>Win rate</div><div class="stat"><b>${fmt(open.reduce((a,l)=>a+(+l.value||0),0))}</b>Open pipeline</div>
+ <div class="stat"><b>${fmt(open.reduce((a,l)=>a+(+l.value||0)*prob(l.stage),0))}</b>Weighted forecast (estimate)</div><div class="stat"><b>${fmt(won.reduce((a,l)=>a+(+l.value||0),0))}</b>Won value</div></div>
+ <p class="sub">Forecast uses fixed stage odds (${Object.entries(PROB).map(([k,v])=>k+" "+v*100+"%").join(", ")}). It is an estimate, not guaranteed revenue.</p>
+ <h2>Leads by source</h2><div class="card">${tbl(grp(L,l=>l.source))}</div><h2>Leads by stage</h2><div class="card">${tbl(grp(L,l=>l.stage||"New"))}</div>
+ <h2>Lost reasons</h2><div class="card">${tbl(grp(lost,l=>l.lostReason))}</div><h2>By employee (leads)</h2><div class="card">${tbl(grp(L,l=>uname(l.assignedTo)))}</div>
+ <h2>Follow-ups by status</h2><div class="card">${tbl(grp(S.fus,f=>f.status))}</div><h2>Follow-ups by purpose</h2><div class="card">${tbl(grp(S.fus,f=>CATEGORIES[f.category]?.label))}</div>
+ <h2>Replies needing a human</h2><div class="card"><b>${S.fus.filter(f=>f.needsHuman&&f.status!=="done").length}</b></div>`},
+auto:()=>`${hdr("Automations")}${["superadmin","admin"].includes(S.profile.role)?`<button id="na" style="width:100%;margin-bottom:8px">+ New automation</button>`:""}
+ <p class="pend">Rules run on the device of the person who triggers them, once per lead. They cannot change stages (prevents loops). Timed/delayed workflows need a server scheduler.</p>
+ ${S.autos.map(a=>`<div class="card"><div class="row"><b>${esc(a.name)}</b><label><input type="checkbox" style="width:auto;margin:0 6px" data-ae="${a.id}" ${a.enabled?"checked":""}>On</label></div><div class="sub">When ${a.trigger==="created"?"a lead is created":"stage becomes "+esc(a.stage)} → ${a.action==="add_tag"?"add tag “"+esc(a.value)+"”":"create follow-up in "+(a.days||1)+" day(s)"}</div></div>`).join("")||`<p class="sub">No automations.</p>`}`,
+ast:()=>`${hdr("AI assistant")}<p class="sub">Rule-based answers from your CRM data, with reasons. Gemini is not connected.</p><div class="chips">${["Which leads need urgent follow-up?","Which employee has overdue tasks?","Which customers have not responded?","How is the pipeline performing?","What should I do next?"].map(x=>`<button class="ghost sm" data-aq="${x}">${x}</button>`).join("")}</div>
+ <input id="aq" placeholder="Ask about your CRM"><button id="ag">Ask</button><div class="card" id="ao" style="white-space:pre-wrap;margin-top:12px;display:none"></div>`,
+wa:()=>`${hdr("WhatsApp")}<div class="pend"><b>Not connected.</b> No messages are sent or received. Connecting Meta WhatsApp Cloud API needs a server to hold the access token and receive webhooks; do not paste tokens into this app.</div>
+ <div class="card"><b>Conversations</b><p class="sub">Empty until an integration is connected.</p></div><div class="card"><b>Settings (planned)</b><p class="sub">Test number, production number, webhook URL, templates, quick replies.</p></div>`,
+io:()=>`${hdr("Import / Export")}<div class="card"><b>Export leads (CSV)</b><br><button id="ex" style="margin-top:8px">Download CSV</button></div>
+ <div class="card"><b>Import leads (CSV)</b><p class="sub">Header row required. Columns: name, phone, company, district, source, value, tags (use ; between tags). Rows with a phone already in the CRM are skipped.</p><input type="file" id="im" accept=".csv"></div>`,
+stg:()=>`${hdr("Pipeline stages")}<div class="card"><label>Stages in order, comma separated<textarea id="sg" rows="3">${esc(STAGES.join(", "))}</textarea></label><button id="ss">Save stages</button>
+ <p class="sub">Keep “Won” and “Lost” for reports. Leads in a removed stage stay saved but disappear from the board. Only admins can save. One pipeline only for now.</p></div>`,
+upg:()=>`${hdr("Upgrade data")}<div class="card"><p class="sub">Adds the team id to older leads, follow-ups and quotations so managers can see their team records. First set team ids in Team. Safe to run again. Older call-log entries stay visible to their owner and admins only.</p><button id="ug">Run upgrade</button></div>`,
+team:teamV};
+function printQuote(q){const c=qcalc(q),w=window.open("","_blank");if(!w)return toast("Allow pop-ups to print");
+ w.document.write(`<title>${esc(q.no)}</title><body style="font-family:sans-serif;max-width:720px;margin:24px auto"><h1>TRAKMOTION</h1><h2>Quotation ${esc(q.no)}</h2><p>To: <b>${esc(q.leadName)}</b><br>Valid till: ${esc(q.validTill)}</p>
+ <table border="1" cellpadding="6" style="border-collapse:collapse;width:100%"><tr><th align=left>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr>${q.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.qty}</td><td>${fmt(i.price)}</td><td>${fmt(i.qty*i.price)}</td></tr>`).join("")}</table>
+ <p>Subtotal ${fmt(c.sub)}<br>Discount (${q.discount}%) −${fmt(c.disc)}<br>Tax (${q.tax}%) ${fmt(c.tax)}<br><b>Total ${fmt(c.total)}</b></p><p>${esc(q.terms)}</p><script>onload=()=>print()<\/script>`);w.document.close()}
+async function upgradeData(){
+  if(!isAdm())return;let n=0;
+  try{for(const c of ["leads","followups","quotes"]){const s=await getDocs(collection(db,c));let b=writeBatch(db),k=0;
+    for(const d of s.docs){const x=d.data(),tm=teamOfUser(x.assignedTo);if(!tm||x.teamId===tm)continue;b.update(d.ref,{teamId:tm});n++;if(++k===400){await b.commit();b=writeBatch(db);k=0}}
+    if(k)await b.commit()}
+    toast("Updated "+n+" records")}catch(e){toast(e.message)}
+}
+function bind2(){
+  const $=id=>document.getElementById(id), on=(id,fn)=>{const e=$(id);if(e)e.onclick=fn};
+  document.querySelectorAll("[data-qs]").forEach(s=>s.onchange=()=>updateDoc(doc(db,"quotes",s.dataset.qs),{status:s.value}).catch(e=>toast(e.message)));
+  document.querySelectorAll("[data-qp]").forEach(b=>b.onclick=()=>printQuote(S.quotes.find(x=>x.id===b.dataset.qp)));
+  document.querySelectorAll("[data-ae]").forEach(s=>s.onchange=()=>updateDoc(doc(db,"automations",s.dataset.ae),{enabled:s.checked}).catch(e=>toast(e.message)));
+  on("nc",()=>{const m=modal(`<h1>Log a call</h1><form><label>Customer<select name="l">${leadSel()}</select></label><label>Outcome<select name="o">${["Connected","No answer","Busy","Wrong number","Call back later"].map(x=>`<option>${x}</option>`).join("")}</select></label>
+   <label>Minutes (optional)<input name="m" type="number" min="0"></label><label>Notes<textarea name="n"></textarea></label><button style="width:100%">Save</button></form>`);
+   m.querySelector("form").onsubmit=async e=>{e.preventDefault();const f=e.target,l=S.leads.find(x=>x.id===f.l.value);if(!l)return toast("Add a lead first");
+    try{await addDoc(collection(db,"calls"),{leadId:l.id,leadName:l.name,outcome:f.o.value,mins:Math.min(+f.m.value||0,1440),notes:f.n.value.trim().slice(0,1000),assignedTo:l.assignedTo,teamId:l.teamId||"",by:S.user.uid,at:serverTimestamp()});await log0(l.id,`Call: ${f.o.value}${f.n.value?" — "+f.n.value:""}`);m.remove()}catch(x){toast(x.message)}}});
+  on("nq",()=>{const m=modal(`<h1>New quotation</h1><form><label>Customer<select name="l">${leadSel()}</select></label><label>Items, one per line: name | qty | unit price<textarea name="i" rows="4" required placeholder="GPS tracker | 3 | 3500"></textarea></label>
+   <label>Discount %<input name="d" type="number" min="0" max="100" value="0"></label><label>Tax % (GST)<input name="t" type="number" min="0" value="18"></label><label>Valid for (days)<input name="v" type="number" min="1" value="15"></label>
+   <label>Terms<textarea name="x" rows="2">Payment as agreed. Prices exclude installation unless stated.</textarea></label><button style="width:100%">Save quotation</button></form>`);
+   m.querySelector("form").onsubmit=async e=>{e.preventDefault();const f=e.target,l=S.leads.find(x=>x.id===f.l.value);if(!l)return toast("Add a lead first");
+    const items=f.i.value.split("\n").map(s=>s.split("|").map(x=>x.trim())).filter(a=>a[0]).map(a=>({name:a[0],qty:+a[1],price:+a[2]}));
+    if(!items.length||items.length>50||items.some(i=>!(i.qty>0)||!(i.price>=0)))return toast("Each line needs: name | qty | price");
+    const v=new Date();v.setDate(v.getDate()+(+f.v.value||15));
+    try{await addDoc(collection(db,"quotes"),{no:"TM-"+Date.now().toString().slice(-6),leadId:l.id,leadName:l.name,items,discount:+f.d.value||0,tax:+f.t.value||0,terms:f.x.value.slice(0,1000),status:"draft",validTill:new Date(v-v.getTimezoneOffset()*6e4).toISOString().slice(0,10),assignedTo:l.assignedTo,teamId:l.teamId||"",by:S.user.uid,at:serverTimestamp()});
+     await log0(l.id,"Quotation created");m.remove()}catch(x){toast(x.message)}}});
+  on("na",()=>{const m=modal(`<h1>New automation</h1><form><label>Name<input name="n" required></label><label>When<select name="t"><option value="created">A lead is created</option><option value="stage">Stage becomes…</option></select></label>
+   <label>Stage (for stage trigger)<select name="s">${STAGES.map(s=>`<option>${s}</option>`).join("")}</select></label><label>Then<select name="a"><option value="add_tag">Add tag</option><option value="create_followup">Create follow-up</option></select></label>
+   <label>Tag name, or follow-up requirement<input name="v" required></label><label>Follow-up after (days)<input name="d" type="number" min="0" value="1"></label><button style="width:100%">Save</button></form>`);
+   m.querySelector("form").onsubmit=async e=>{e.preventDefault();const f=e.target;try{await addDoc(collection(db,"automations"),{name:f.n.value.trim(),trigger:f.t.value,stage:f.t.value==="stage"?f.s.value:"",action:f.a.value,value:f.v.value.trim(),days:+f.d.value||1,enabled:true,createdAt:serverTimestamp()});m.remove()}catch(x){toast(x.message)}}});
+  const ask=q=>{const o=$("ao");o.style.display="block";o.textContent=assist(q)};
+  on("ag",()=>ask($("aq").value));document.querySelectorAll("[data-aq]").forEach(b=>b.onclick=()=>ask(b.dataset.aq));
+  on("ex",()=>{const h=["name","phone","company","district","source","stage","value","priority","tags"];const t=[h.join(","),...S.leads.map(l=>h.map(k=>csvCell(k==="tags"?(l.tags||[]).join(";"):l[k])).join(","))].join("\n");
+   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download="trakmotion-leads.csv";a.click()});
+  const im=$("im");if(im)im.onchange=async()=>{const r=csvParse(await im.files[0].text()),h=r.shift().map(x=>x.trim().toLowerCase());const ix=k=>h.indexOf(k);
+   if(ix("name")<0||ix("phone")<0)return toast("CSV needs name and phone columns");let add=0,skip=0;const seen=new Set(S.leads.map(l=>l.phone));
+   for(const row of r){const p=(row[ix("phone")]||"").replace(/[^\d+]/g,"");const g=k=>ix(k)<0?"":(row[ix(k)]||"").trim();if(!g("name")||!p||seen.has(p)){skip++;continue}seen.add(p);
+    try{const d=await addDoc(collection(db,"leads"),{name:g("name"),phone:p,company:g("company"),district:g("district"),source:g("source")||"Other",value:+g("value")||0,tags:g("tags").split(";").map(s=>s.trim()).filter(Boolean),priority:"normal",stage:"New",status:"open",assignedTo:S.user.uid,teamId:myTeam(),createdAt:serverTimestamp(),createdBy:S.user.uid});await log0(d.id,"Lead imported (CSV)");add++}catch(e){skip++}}
+   toast(`Imported ${add}, skipped ${skip}`)};
+  on("ug",upgradeData);
+  on("ss",async()=>{const s=$("sg").value.split(",").map(x=>x.trim()).filter(Boolean);if(s.length<2)return toast("Need at least 2 stages");try{await setDoc(doc(db,"settings","main"),{stages:s},{merge:true});toast("Stages saved")}catch(e){toast(e.message)}});
+}
+
+</script></body></html>
