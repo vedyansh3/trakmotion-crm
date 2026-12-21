@@ -1,0 +1,260 @@
+rules_version = '2';
+// TRAKMOTION AI CRM - Firestore rules (Step 2A)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function ok() { return request.auth != null && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && me().active == true; }
+    function isSA() { return ok() && me().role == 'superadmin'; }
+    function adm() { return ok() && me().role in ['superadmin','admin']; }
+    function isMgr() { return ok() && me().role == 'manager'; }
+    function myTeam() { return me().get('teamId', ''); }
+    function teamOf(d) { return d.get('teamId', ''); }
+    function sameTeam(d) { return isMgr() && myTeam() != '' && teamOf(d) == myTeam(); }
+    function owner(d) { return ok() && d.assignedTo == request.auth.uid; }
+    function canSee(d) { return adm() || owner(d) || sameTeam(d); }
+    function boss(d) { return adm() || sameTeam(d); }
+    function isStr(v, max) { return v is string && v.size() <= max; }
+    function aff() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // assignment: employee only to self; admin/manager only to an active user of the same team
+    function assigneeDoc(d) { return get(/databases/$(database)/documents/users/$(d.assignedTo)).data; }
+    function assignOk(d) {
+      return (owner(d) && teamOf(d) == myTeam())
+        || ((adm() || (isMgr() && teamOf(d) == myTeam()))
+            && exists(/databases/$(database)/documents/users/$(d.assignedTo))
+            && assigneeDoc(d).active == true
+            && assigneeDoc(d).get('teamId', '') == teamOf(d));
+    }
+    function noReassign() {
+      return request.resource.data.assignedTo == resource.data.assignedTo
+        && teamOf(request.resource.data) == teamOf(resource.data);
+    }
+    function reassignOk() { return noReassign() || (boss(resource.data) && assignOk(request.resource.data)); }
+    function leadMatches(d) {
+      return exists(/databases/$(database)/documents/leads/$(d.leadId))
+        && get(/databases/$(database)/documents/leads/$(d.leadId)).data.assignedTo == d.assignedTo;
+    }
+
+    // ---------- users ----------
+    function sens() { return aff().hasAny(['role','active','teamId','managerId']); }
+    function userOk() {
+      return request.resource.data.keys().hasOnly(['email','name','role','active','teamId','managerId','createdAt','lastAuditId'])
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.role in ['employee','manager','admin','superadmin']
+        && request.resource.data.active is bool
+        && isStr(request.resource.data.name, 80);
+    }
+    function auditOk(u) {
+      let p = /databases/$(database)/documents/auditLogs/$(request.resource.data.lastAuditId);
+      return request.resource.data.lastAuditId != resource.data.get('lastAuditId', '')
+        && existsAfter(p)
+        && getAfter(p).data.target == u
+        && getAfter(p).data.actor == request.auth.uid
+        && getAfter(p).data.toRole == request.resource.data.role
+        && getAfter(p).data.toActive == request.resource.data.active;
+    }
+    match /users/{u} {
+      allow read: if request.auth != null && (request.auth.uid == u || adm()
+        || (isMgr() && myTeam() != '' && resource.data.get('teamId', '') == myTeam()));
+      allow create: if request.auth != null && request.auth.uid == u
+        && request.resource.data.keys().hasOnly(['email','name','role','active','createdAt'])
+        && request.resource.data.role == 'employee' && request.resource.data.active == false
+        && request.resource.data.email == request.auth.token.email
+        && isStr(request.resource.data.name, 80)
+        && request.resource.data.createdAt == request.time;
+      allow update: if ok() && userOk() && (!sens() || auditOk(u)) && (
+        (request.auth.uid == u && aff().hasOnly(['name']))
+        || (isSA() && !(request.auth.uid == u && aff().hasAny(['role','active'])))
+        || (adm() && request.auth.uid != u
+            && resource.data.role in ['employee','manager']
+            && request.resource.data.role == resource.data.role
+            && aff().hasOnly(['name','active','teamId','managerId','lastAuditId'])));
+      allow delete: if false;
+    }
+    match /auditLogs/{id} {
+      allow read: if adm();
+      allow create: if adm()
+        && request.resource.data.keys().hasAll(['target','actor','toRole','toActive','at'])
+        && request.resource.data.keys().hasOnly(['target','actor','actorName','fromRole','toRole','fromActive','toActive','note','at'])
+        && request.resource.data.actor == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.toRole in ['employee','manager','admin','superadmin']
+        && request.resource.data.toActive is bool;
+      allow update, delete: if false;
+    }
+
+    // ---------- leads ----------
+    function leadKeys() { return ['name','phone','altPhone','email','company','district','state','address','source','value','tags','priority','stage','status','lostReason','nextFollowUp','autoDone','assignedTo','teamId','createdAt','createdBy','updatedAt','pipelineId','expectedClose','customFields']; }
+    function leadOk(d) {
+      return d.keys().hasOnly(leadKeys())
+        && d.keys().hasAll(['name','phone','stage','assignedTo','createdBy','createdAt'])
+        && isStr(d.name, 120) && d.name.size() > 0
+        && isStr(d.phone, 20)
+        && isStr(d.stage, 40) && d.stage.size() > 0
+        && d.get('value', 0) is number && d.get('value', 0) >= 0
+        && d.get('tags', []) is list && d.get('tags', []).size() <= 30
+        && d.get('priority', 'normal') in ['low','normal','high','urgent']
+        && d.get('status', 'open') in ['open','won','lost']
+        && isStr(d.get('lostReason', ''), 300)
+        && d.get('autoDone', []) is list;
+    }
+    match /leads/{id} {
+      allow read: if canSee(resource.data);
+      allow create: if ok() && leadOk(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && assignOk(request.resource.data);
+      allow update: if canSee(resource.data) && leadOk(request.resource.data)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.get('autoDone', []).hasAll(resource.data.get('autoDone', []))
+        && reassignOk();
+      allow delete: if boss(resource.data);
+
+      match /activities/{a} {
+        function parent() { return get(/databases/$(database)/documents/leads/$(id)).data; }
+        allow read: if canSee(parent());
+        allow create: if ok() && canSee(parent())
+          && request.resource.data.keys().hasOnly(['text','by','byName','at'])
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.byName == me().name
+          && isStr(request.resource.data.text, 1000)
+          && request.resource.data.at == request.time;
+        allow update, delete: if false;   // append-only audit trail
+      }
+    }
+
+    // ---------- followups ----------
+    function fuKeys() { return ['leadId','leadName','phone','category','date','time','statement','requirement','nextAction','priority','assignedTo','teamId','status','createdAt','createdBy','history','aiDraft','completedAt','lastReply','lastIntent','needsHuman','taskType']; }
+    function fuOk(d) {
+      return d.keys().hasOnly(fuKeys())
+        && d.keys().hasAll(['leadId','leadName','date','status','assignedTo','createdBy','createdAt'])
+        && isStr(d.leadId, 40) && isStr(d.leadName, 120)
+        && d.status in ['scheduled','paused','done','cancelled']
+        && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isStr(d.get('time', ''), 5)
+        && d.get('priority', 'normal') in ['low','normal','high','urgent']
+        && isStr(d.get('statement', ''), 1000) && isStr(d.get('requirement', ''), 500)
+        && isStr(d.get('nextAction', ''), 500) && isStr(d.get('aiDraft', ''), 1500)
+        && isStr(d.get('lastReply', ''), 1500)
+        && d.get('history', []) is list && d.get('history', []).size() <= 200;
+    }
+    match /followups/{id} {
+      allow read: if canSee(resource.data);
+      allow create: if ok() && fuOk(request.resource.data)
+        && request.resource.data.status == 'scheduled'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && assignOk(request.resource.data) && leadMatches(request.resource.data);
+      allow update: if canSee(resource.data) && fuOk(request.resource.data)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.leadId == resource.data.leadId
+        && request.resource.data.get('history', []).size() >= resource.data.get('history', []).size()
+        && reassignOk();
+      allow delete: if boss(resource.data);
+    }
+
+    // ---------- quotes ----------
+    function quoteOk(d) {
+      return d.keys().hasOnly(['no','leadId','leadName','items','discount','tax','terms','status','validTill','assignedTo','teamId','by','at'])
+        && d.keys().hasAll(['no','leadId','items','status','assignedTo','by','at'])
+        && d.items is list && d.items.size() >= 1 && d.items.size() <= 50
+        && d.get('discount', 0) is number && d.get('discount', 0) >= 0 && d.get('discount', 0) <= 100
+        && d.get('tax', 0) is number && d.get('tax', 0) >= 0 && d.get('tax', 0) <= 100
+        && d.status in ['draft','sent','accepted','rejected','expired']
+        && isStr(d.get('terms', ''), 1000);
+    }
+    function pricingSame() {
+      return request.resource.data.items == resource.data.items
+        && request.resource.data.get('discount', 0) == resource.data.get('discount', 0)
+        && request.resource.data.get('tax', 0) == resource.data.get('tax', 0)
+        && request.resource.data.get('terms', '') == resource.data.get('terms', '')
+        && request.resource.data.get('validTill', '') == resource.data.get('validTill', '');
+    }
+    match /quotes/{id} {
+      allow read: if canSee(resource.data);
+      allow create: if ok() && quoteOk(request.resource.data)
+        && request.resource.data.status == 'draft'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.at == request.time
+        && assignOk(request.resource.data) && leadMatches(request.resource.data);
+      allow update: if canSee(resource.data) && quoteOk(request.resource.data)
+        && request.resource.data.no == resource.data.no
+        && request.resource.data.leadId == resource.data.leadId
+        && request.resource.data.by == resource.data.by
+        && request.resource.data.at == resource.data.at
+        && reassignOk()
+        && (pricingSame() || resource.data.status == 'draft' || boss(resource.data))
+        && (request.resource.data.status == resource.data.status
+            || request.resource.data.status != 'draft' || boss(resource.data));
+      allow delete: if boss(resource.data);
+    }
+
+    // ---------- calls (append-only) ----------
+    match /calls/{id} {
+      allow read: if canSee(resource.data);
+      allow create: if ok()
+        && request.resource.data.keys().hasOnly(['leadId','leadName','outcome','mins','notes','assignedTo','teamId','by','at'])
+        && request.resource.data.keys().hasAll(['leadId','outcome','assignedTo','by','at'])
+        && request.resource.data.outcome in ['Connected','No answer','Busy','Wrong number','Call back later']
+        && request.resource.data.get('mins', 0) is number && request.resource.data.get('mins', 0) >= 0 && request.resource.data.get('mins', 0) <= 1440
+        && isStr(request.resource.data.get('notes', ''), 1000)
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.at == request.time
+        && assignOk(request.resource.data) && leadMatches(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // ---------- automations + logs ----------
+    function autoOk(d) {
+      return d.keys().hasOnly(['name','trigger','stage','action','value','days','enabled','createdAt'])
+        && isStr(d.name, 80) && d.trigger in ['created','stage'] && isStr(d.get('stage', ''), 40)
+        && d.action in ['add_tag','create_followup'] && isStr(d.value, 200)
+        && d.days is number && d.days >= 0 && d.days <= 365 && d.enabled is bool;
+    }
+    match /automations/{id} {
+      allow read: if ok();
+      allow create, update: if adm() && autoOk(request.resource.data);
+      allow delete: if adm();
+    }
+    // A log is valid only if it points to a real, enabled automation AND is written in the same
+    // batch that newly marks that automation as done on a lead the writer can access.
+    function logOk(d) {
+      let L = /databases/$(database)/documents/leads/$(d.leadId);
+      let A = /databases/$(database)/documents/automations/$(d.autoId);
+      return d.keys().hasOnly(['auto','autoId','leadId','key','res','at','by'])
+        && d.by == request.auth.uid && d.at == request.time
+        && isStr(d.res, 300) && (d.res == 'ok' || d.res.matches('error: .*'))
+        && isStr(d.key, 200) && d.key.split(':')[0] == d.autoId
+        && exists(A) && get(A).data.enabled == true && get(A).data.name == d.auto
+        && exists(L) && canSee(get(L).data)
+        && !(d.key in get(L).data.get('autoDone', []))
+        && d.key in getAfter(L).data.get('autoDone', []);
+    }
+    match /autologs/{id} {
+      allow read: if adm();
+      allow create: if ok() && logOk(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // ---------- settings (general) and integrations (sensitive) ----------
+    match /settings/{id} {
+      allow read: if ok();
+      allow create, update: if adm() && id == 'main'
+        && request.resource.data.keys().hasOnly(['stages'])
+        && request.resource.data.stages is list
+        && request.resource.data.stages.size() >= 2 && request.resource.data.stages.size() <= 20;
+      allow delete: if false;
+    }
+    // Never store tokens/secrets here or anywhere in Firestore. Only non-secret config.
+    match /integrations/{id} {
+      allow read, delete: if isSA();
+      allow create, update: if isSA()
+        && request.resource.data.keys().hasOnly(['enabled','provider','label','webhookUrl','updatedAt','updatedBy']);
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{"indexes":[
+ {"collectionGroup":"leads","queryScope":"COLLECTION","fields":[{"fieldPath":"assignedTo","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
+ {"collectionGroup":"leads","queryScope":"COLLECTION","fields":[{"fieldPath":"teamId","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
+ {"collectionGroup":"followups","queryScope":"COLLECTION","fields":[{"fieldPath":"assignedTo","order":"ASCENDING"},{"fieldPath":"date","order":"ASCENDING"}]},
+ {"collectionGroup":"followups","queryScope":"COLLECTION","fields":[{"fieldPath":"teamId","order":"ASCENDING"},{"fieldPath":"date","order":"ASCENDING"}]}
+],"fieldOverrides":[]}
