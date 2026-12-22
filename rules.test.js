@@ -23,6 +23,8 @@ beforeEach(async () => {
     await setDoc(doc(d,'quotes','QA2'), quote('eA2','A'));
     await setDoc(doc(d,'automations','AU1'), {name:'Welcome',trigger:'created',stage:'',action:'add_tag',value:'new',days:1,enabled:true});
     await setDoc(doc(d,'integrations','wa'), {enabled:false,provider:'whatsapp'});
+    await setDoc(doc(d,'pipelines','P1'), {name:'Dealer',stages:['New','Visit','Won'],order:1});
+    await setDoc(doc(d,'leads','LP1'), {...lead('eA1','A'), pipelineId:'P1', stage:'Visit'});
   });
 });
 const audit = (target, toRole, actor) => ({target, actor, actorName:actor, fromRole:'employee', toRole, fromActive:true, toActive:true, at:serverTimestamp()});
@@ -122,4 +124,32 @@ test('10b admin can activate an employee with audit (no role change)', async () 
   const d = as('ad1'), b = writeBatch(d);
   b.set(doc(d,'auditLogs','w1'), {...audit('eA1','employee','ad1'), toActive:false}); b.update(doc(d,'users','eA1'), {active:false, lastAuditId:'w1'});
   await assertSucceeds(b.commit());
+});
+
+test('11 only admins manage pipelines', async () => {
+  const p = {name:'Recharge', stages:['New','Done'], order:2};
+  await assertFails(setDoc(doc(as('eA1'),'pipelines','P2'), p));
+  await assertFails(setDoc(doc(as('mA'),'pipelines','P2'), p));
+  await assertSucceeds(setDoc(doc(as('ad1'),'pipelines','P2'), p));
+  await assertFails(setDoc(doc(as('ad1'),'pipelines','default'), p));
+  await assertFails(setDoc(doc(as('ad1'),'pipelines','P3'), {name:'One', stages:['only'], order:3}));
+  await assertSucceeds(getDoc(doc(as('eA1'),'pipelines','P1')));
+});
+test('12 lead stage must belong to its pipeline', async () => {
+  await assertSucceeds(updateDoc(doc(as('eA1'),'leads','LA1'), {pipelineId:'P1', stage:'Visit'}));
+  await assertFails(updateDoc(doc(as('eA1'),'leads','LA1'), {pipelineId:'P1', stage:'Nope'}));
+  await assertFails(updateDoc(doc(as('eA1'),'leads','LA1'), {pipelineId:'NOPE', stage:'New'}));
+  await assertSucceeds(updateDoc(doc(as('eA1'),'leads','LA1'), {stage:'Anything in default'}));
+  await assertSucceeds(updateDoc(doc(as('eA1'),'leads','LP1'), {stage:'Won'}));
+});
+test('13 admin renames a stage and moves its leads in one batch', async () => {
+  const d = as('ad1'), b = writeBatch(d);
+  b.update(doc(d,'pipelines','P1'), {stages:['New','Site visit','Won']});
+  b.update(doc(d,'leads','LP1'), {stage:'Site visit'});
+  await assertSucceeds(b.commit());
+});
+test('14 new lead fields are validated', async () => {
+  await assertSucceeds(updateDoc(doc(as('eA1'),'leads','LA1'), {email:'a@b.in', altPhone:'98765', state:'Bihar', address:'x', expectedClose:'2027-01-15'}));
+  await assertFails(updateDoc(doc(as('eA1'),'leads','LA1'), {email:'x'.repeat(121)}));
+  await assertFails(updateDoc(doc(as('eA1'),'leads','LA1'), {unknownField:'x'}));
 });

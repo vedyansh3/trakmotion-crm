@@ -49,7 +49,7 @@ nav a b{display:block;font-size:20px}nav a.on{color:#fff;box-shadow:inset 0 3px 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,collection,doc,addDoc,setDoc,updateDoc,onSnapshot,query,where,orderBy,limit,serverTimestamp,arrayUnion,getDocs,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,collection,doc,addDoc,setDoc,updateDoc,onSnapshot,query,where,orderBy,limit,serverTimestamp,arrayUnion,getDocs,writeBatch,deleteDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 // ---- CONFIG: paste your NEW Firebase project config here ----
 // Paste your NEW Firebase project's web config here (Project settings > Your apps > Web).
 // These values are public identifiers, not secrets. Access is enforced by firestore.rules.
@@ -108,8 +108,12 @@ const isMgr = () => ["superadmin","admin","manager"].includes(S.profile?.role);
 const isAdm = () => ["superadmin","admin"].includes(S.profile?.role);
 const myTeam = () => S.profile?.teamId || "";
 const scope = () => isAdm() ? [] : (S.profile?.role === "manager" && myTeam()) ? [where("teamId","==",myTeam())] : [where("assignedTo","==",S.user.uid)];
+const pipeList = () => [{id:"default",name:"Main pipeline",stages:STAGES}, ...[...S.pipes].sort((a,b)=>(a.order||0)-(b.order||0))];
+const pipeOf = l => l.pipelineId || "default";
+const stagesOf = pid => (pipeList().find(p=>p.id===pid) || pipeList()[0]).stages;
+const pipeName = pid => (pipeList().find(p=>p.id===pid) || {name:"Main pipeline"}).name;
 const teamOfUser = id => S.users.find(u => u.id === id)?.teamId || "";
-const S = {user:null, profile:null, leads:[], fus:[], users:[], view:"home", q:"", tag:"", unsubs:[]};
+const S = {user:null, profile:null, leads:[], fus:[], users:[], view:"home", q:"", tag:"", pipes:[], pipe:"default", unsubs:[]};
 
 if (!firebaseConfig?.apiKey) {
   $app.innerHTML = `<form class="login" id="cf"><h1>TRAKMOTION AI CRM</h1><p class="pend">One-time setup: paste your Firebase web config (Firebase console > Project settings > Your apps). These are public identifiers, not secrets.</p><textarea name="c" rows="8" required placeholder='const firebaseConfig = { apiKey: "...", authDomain: "...", projectId: "...", appId: "..." };'></textarea><button style="width:100%">Save and open</button></form>`;
@@ -204,11 +208,14 @@ function leadsV() {
 }
 
 function pipeV() {
-  return `<div class="top"><h1>Pipeline</h1></div><div class="kan">${STAGES.map(s => {
-    const ls = S.leads.filter(l => (l.stage||"New") === s);
-    return `<div class="col" data-stage="${s}"><h3><span>${s} (${ls.length})</span><span>₹${ls.reduce((a,l)=>a+(+l.value||0),0).toLocaleString("en-IN")}</span></h3>
-    ${ls.map(l=>`<div class="card" draggable="true" data-drag="${l.id}" data-lead="${l.id}"><b>${esc(l.name)}</b><div class="sub">${esc(l.company||l.phone)}</div></div>`).join("")}</div>`;}).join("")}</div>
-  <p class="sub">Drag cards between stages on desktop. On mobile, open a lead and change its stage.</p>`;
+  const pl = pipeList(); if (!pl.find(p=>p.id===S.pipe)) S.pipe = "default";
+  const st = stagesOf(S.pipe), inP = S.leads.filter(l => pipeOf(l) === S.pipe);
+  return `<div class="top"><h1>Pipeline</h1></div>
+  <label>Pipeline<select id="pps">${pl.map(p=>`<option value="${esc(p.id)}" ${p.id===S.pipe?"selected":""}>${esc(p.name)} (${S.leads.filter(l=>pipeOf(l)===p.id).length})</option>`).join("")}</select></label>
+  <div class="kan">${st.map(s => { const ls = inP.filter(l => (st.includes(l.stage) ? l.stage : st[0]) === s);
+    return `<div class="col" data-stage="${esc(s)}"><h3><span>${esc(s)} (${ls.length})</span><span>₹${ls.reduce((a,l)=>a+(+l.value||0),0).toLocaleString("en-IN")}</span></h3>
+    ${ls.map(l=>`<div class="card" draggable="true" data-drag="${l.id}" data-lead="${l.id}"><b>${esc(l.name)}</b><div class="sub">${esc(l.company||l.phone)}</div></div>`).join("")}</div>`; }).join("")}</div>
+  <p class="sub">Drag cards between stages on desktop. On mobile, open a lead and change its stage. Each pipeline is independent.</p>`;
 }
 
 const fuCard = f => `<div class="card"><div class="row"><b>${esc(f.leadName)}</b><span class="pill">${esc(CATEGORIES[f.category]?.label||f.category)}</span></div>
@@ -252,6 +259,12 @@ function leadForm(l = {}) {
   <label>Phone<input name="phone" type="tel" inputmode="tel" required value="${esc(l.phone)}"></label>
   <label>Company<input name="company" value="${esc(l.company)}"></label>
   <label>District<input name="district" value="${esc(l.district)}"></label>
+  <label>Alternate phone<input name="altPhone" type="tel" value="${esc(l.altPhone)}"></label>
+  <label>Email<input name="email" type="email" value="${esc(l.email)}"></label>
+  <label>State<input name="state" value="${esc(l.state)}"></label>
+  <label>Full address<textarea name="address" rows="2">${esc(l.address)}</textarea></label>
+  <label>Pipeline<select name="pipelineId">${pipeList().map(p=>`<option value="${esc(p.id)}" ${(l.pipelineId||"default")===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select></label>
+  <label>Expected closing date<input name="expectedClose" type="date" value="${esc(l.expectedClose)}"></label>
   <label>Source<select name="source">${["Walk-in","Call","Website","Referral","Dealer","Other"].map(x=>`<option ${l.source===x?"selected":""}>${x}</option>`).join("")}</select></label>
   <label>Estimated value (₹)<input name="value" type="number" inputmode="numeric" min="0" value="${esc(l.value)}"></label>
   <label>Tags (comma separated)<input name="tags" value="${esc((l.tags||[]).join(", "))}"></label>
@@ -264,11 +277,13 @@ function leadForm(l = {}) {
     const dup = S.leads.find(x => x.id !== l.id && x.phone === phone);
     if (dup && !confirm(`${dup.name} already uses this number. Save anyway?`)) return;
     const data = {name:f.name.value.trim(), phone, company:f.company.value.trim(), district:f.district.value.trim(), source:f.source.value,
-      value:+f.value.value||0, tags:f.tags.value.split(",").map(s=>s.trim()).filter(Boolean), priority:f.priority.value};
+      value:+f.value.value||0, tags:f.tags.value.split(",").map(s=>s.trim()).filter(Boolean), priority:f.priority.value, altPhone:f.altPhone.value.replace(/[^\d+]/g,"").slice(0,20), email:f.email.value.trim().slice(0,120), state:f.state.value.trim().slice(0,60), address:f.address.value.trim().slice(0,300), expectedClose:f.expectedClose.value};
     const to = f.assignedTo?.value || l.assignedTo || S.user.uid;
+    const pid = f.pipelineId.value;
     try {
-      if (l.id) { if (to !== l.assignedTo) { data.assignedTo = to; data.teamId = teamOfUser(to); } await updateDoc(doc(db,"leads",l.id), data); await log(l.id,"Lead edited"); }
-      else { const r = await addDoc(collection(db,"leads"), {...data, assignedTo:to, teamId:(to===S.user.uid ? myTeam() : teamOfUser(to)), stage:"New", status:"open", createdAt:serverTimestamp(), createdBy:S.user.uid}); await log(r.id,"Lead created"); }
+      if (l.id) { if (to !== l.assignedTo) { data.assignedTo = to; data.teamId = teamOfUser(to); }
+      if (l.id && pid !== (l.pipelineId||"default")) { data.pipelineId = pid; data.stage = stagesOf(pid)[0]; data.status = "open"; } await updateDoc(doc(db,"leads",l.id), data); await log(l.id,"Lead edited"); }
+      else { const r = await addDoc(collection(db,"leads"), {...data, assignedTo:to, teamId:(to===S.user.uid ? myTeam() : teamOfUser(to)), pipelineId:pid, stage:stagesOf(pid)[0], status:"open", createdAt:serverTimestamp(), createdBy:S.user.uid}); await log(r.id,"Lead created"); }
       m.remove(); toast("Saved");
     } catch(e) { toast(e.message); }
   };
@@ -280,7 +295,8 @@ async function leadDetail(id) {
   let acts = []; try { acts = (await getDocs(query(collection(db,"leads",id,"activities"),orderBy("at","desc"),limit(50)))).docs.map(d=>d.data()); } catch (e) { toast("Timeline unavailable: " + e.message); }
   const m = modal(`<div class="row"><h1>${esc(l.name)}</h1><a href="tel:${esc(l.phone)}"><button class="sm">Call</button></a></div>
   <p class="sub">${esc(l.phone)} ${l.company?"· "+esc(l.company):""} ${l.district?"· "+esc(l.district):""}<br>${(l.tags||[]).map(t=>`<span class="pill">${esc(t)}</span> `).join("")}</p>
-  <label>Stage<select id="stg">${STAGES.map(s=>`<option ${l.stage===s?"selected":""}>${s}</option>`).join("")}</select></label>
+  <p class="sub">Pipeline: ${esc(pipeName(pipeOf(l)))}${l.email?" · "+esc(l.email):""}${l.altPhone?" · alt "+esc(l.altPhone):""}${l.expectedClose?" · close by "+esc(l.expectedClose):""}${l.address?"<br>"+esc(l.address)+(l.state?", "+esc(l.state):""):""}</p>
+  <label>Stage<select id="stg">${stagesOf(pipeOf(l)).map(s=>`<option ${l.stage===s?"selected":""}>${esc(s)}</option>`).join("")}</select></label>
   <div id="lost"></div>
   <div class="row"><button id="nfu" style="flex:1">Schedule follow-up</button><button class="ghost" id="ed">Edit</button></div>
   <h2>Timeline</h2><div class="tl">${acts.map(a=>`<div><b>${esc(a.text)}</b><div class="sub">${esc(a.byName||"")} · ${a.at?.toDate?a.at.toDate().toLocaleString():""}</div></div>`).join("")||`<p class="sub">No activity yet.</p>`}</div>`);
@@ -325,6 +341,7 @@ function bind() {
   document.querySelectorAll("[data-lead]").forEach(e => e.onclick = () => leadDetail(e.dataset.lead));
   const q = document.getElementById("q"); if (q) q.oninput = () => { S.q = q.value; const p = q.selectionStart; render(); const n = document.getElementById("q"); n.focus(); n.setSelectionRange(p,p); };
   document.querySelectorAll("[data-tag]").forEach(b => b.onclick = () => { S.tag = b.dataset.tag; render(); });
+  const pps = document.getElementById("pps"); if (pps) pps.onchange = () => { S.pipe = pps.value; render(); };
   document.querySelectorAll("[data-drag]").forEach(c => c.ondragstart = e => e.dataTransfer.setData("id", c.dataset.drag));
   document.querySelectorAll(".col").forEach(c => { c.ondragover = e => e.preventDefault();
     c.ondrop = async e => { e.preventDefault(); const id = e.dataTransfer.getData("id"), l = S.leads.find(x=>x.id===id), s = c.dataset.stage;
@@ -351,7 +368,7 @@ const hdr=t=>`<div class="top"><h1>${t}</h1><button class="ghost sm" data-go="mo
 function extraData(){
   const mine=scope();
   const mk=(c,k,x=[])=>S.unsubs.push(onSnapshot(query(collection(db,c),...x),s=>{S[k]=s.docs.map(d=>({id:d.id,...d.data()}));render()},e=>toast(e.message)));
-  mk("quotes","quotes",mine);mk("calls","calls",mine);mk("automations","autos");
+  mk("quotes","quotes",mine);mk("calls","calls",mine);mk("automations","autos");mk("pipelines","pipes");
   S.unsubs.push(onSnapshot(doc(db,"settings","main"),s=>{if(s.exists()&&s.data().stages?.length)STAGES.splice(0,STAGES.length,...s.data().stages);render()},()=>{}));
 }
 const log=async(id,t)=>{await log0(id,t);const m=t.match(/→ ([^(]+)/);
@@ -393,9 +410,9 @@ function assist(q){q=q.toLowerCase();const od=overdue(),td=todayFus();
     return `Single pipeline: ${w} won, ${l2} lost, win rate ${w+l2?Math.round(100*w/(w+l2)):0}%. Weighted open value ${fmt(S.leads.reduce((a,l)=>a+(+l.value||0)*prob(l.stage),0))}. (Multiple pipelines are not built yet.)`}
   if(q.includes("next")||q.includes("what should")){const f=[...od,...td][0];return f?`Start with ${f.leadName}: ${CATEGORIES[f.category]?.label} (${f.date}). Suggested message:\n${f.aiDraft}`:"No due follow-ups. Pick an open lead without a follow-up and schedule one."}
   return "I can answer: urgent follow-ups, employees with overdue tasks, customers who haven't responded, pipeline performance, what to do next. (Rule-based; Gemini is not connected.)"}
-const MENU=[["calls","📞","Call log"],["quo","🧾","Quotations"],["rep","📈","Reports"],["auto","⚡","Automations"],["ast","🤖","AI assistant"],["wa","💬","WhatsApp"],["io","⇅","Import / Export"],["stg","🧩","Pipeline stages"]];
+const MENU=[["calls","📞","Call log"],["quo","🧾","Quotations"],["rep","📈","Reports"],["auto","⚡","Automations"],["ast","🤖","AI assistant"],["wa","💬","WhatsApp"],["io","⇅","Import / Export"],["stg","🧩","Main pipeline stages"]];
 const EXTRA={
-more:()=>`<div class="top"><h1>More</h1></div>${[...MENU,...(isMgr()?[["team","⚙️","Team"]]:[]),...(isAdm()?[["upg","🛠️","Upgrade data"]]:[])].map(([k,i,l])=>`<div class="card" data-go="${k}"><b>${i} ${l}</b></div>`).join("")}`,
+more:()=>`<div class="top"><h1>More</h1></div>${[...MENU,...(isMgr()?[["team","⚙️","Team"]]:[]),...(isAdm()?[["pip","🧭","Pipelines"],["upg","🛠️","Upgrade data"]]:[])].map(([k,i,l])=>`<div class="card" data-go="${k}"><b>${i} ${l}</b></div>`).join("")}`,
 calls:()=>`${hdr("Call log")}<button id="nc" style="width:100%;margin-bottom:8px">+ Log a call</button>${S.calls.slice().sort((a,b)=>(b.at?.seconds||0)-(a.at?.seconds||0)).map(c=>`<div class="card"><div class="row"><b>${esc(c.leadName)}</b><span class="pill">${esc(c.outcome)}</span></div><div class="sub">${c.mins?c.mins+" min · ":""}${c.at?.toDate?c.at.toDate().toLocaleString():""} · ${esc(uname(c.assignedTo))}</div>${esc(c.notes)}</div>`).join("")||`<p class="sub">No calls logged. Duration is entered by hand; no telephony is connected.</p>`}`,
 quo:()=>`${hdr("Quotations")}<button id="nq" style="width:100%;margin-bottom:8px">+ New quotation</button>${S.quotes.slice().sort((a,b)=>(b.at?.seconds||0)-(a.at?.seconds||0)).map(q=>`<div class="card"><div class="row"><b>${esc(q.no)} · ${esc(q.leadName)}</b><b>${fmt(qcalc(q).total)}</b></div><div class="sub">Valid till ${esc(q.validTill)}</div>
  <div class="row"><select data-qs="${q.id}" style="margin:0">${["draft","sent","accepted","rejected","expired"].map(s=>`<option ${q.status===s?"selected":""}>${s}</option>`).join("")}</select><button class="ghost sm" data-qp="${q.id}">Print / PDF</button></div></div>`).join("")||`<p class="sub">No quotations yet.</p>`}`,
@@ -420,12 +437,42 @@ io:()=>`${hdr("Import / Export")}<div class="card"><b>Export leads (CSV)</b><br>
  <div class="card"><b>Import leads (CSV)</b><p class="sub">Header row required. Columns: name, phone, company, district, source, value, tags (use ; between tags). Rows with a phone already in the CRM are skipped.</p><input type="file" id="im" accept=".csv"></div>`,
 stg:()=>`${hdr("Pipeline stages")}<div class="card"><label>Stages in order, comma separated<textarea id="sg" rows="3">${esc(STAGES.join(", "))}</textarea></label><button id="ss">Save stages</button>
  <p class="sub">Keep “Won” and “Lost” for reports. Leads in a removed stage stay saved but disappear from the board. Only admins can save. One pipeline only for now.</p></div>`,
+pip:()=>`${hdr("Pipelines")}<p class="sub">Main pipeline uses “Main pipeline stages”. Create extra pipelines such as Dealer, Installation or Recharge. Each has its own stages and leads.</p>
+ ${[...S.pipes].sort((a,b)=>(a.order||0)-(b.order||0)).map(p=>`<div class="card"><label>Name<input data-pn="${p.id}" value="${esc(p.name)}" maxlength="60"></label><label>Stages in order, comma separated. To rename a stage write Old =&gt; New<textarea data-ps="${p.id}" rows="2">${esc(p.stages.join(", "))}</textarea></label><div class="row"><button class="sm" data-psave="${p.id}">Save</button><button class="sm ghost" data-pup="${p.id}">Move up</button><button class="sm ghost" data-pdel="${p.id}">Delete</button></div></div>`).join("")}
+ <div class="card"><h2>New pipeline</h2><label>Name<input id="npn" maxlength="60" placeholder="Dealer"></label><label>Stages in order, comma separated<textarea id="nps" rows="2" placeholder="New, Contacted, Quote sent, Won, Lost"></textarea></label><button id="npc">Create pipeline</button></div>`,
 upg:()=>`${hdr("Upgrade data")}<div class="card"><p class="sub">Adds the team id to older leads, follow-ups and quotations so managers can see their team records. First set team ids in Team. Safe to run again. Older call-log entries stay visible to their owner and admins only.</p><button id="ug">Run upgrade</button></div>`,
 team:teamV};
 function printQuote(q){const c=qcalc(q),w=window.open("","_blank");if(!w)return toast("Allow pop-ups to print");
  w.document.write(`<title>${esc(q.no)}</title><body style="font-family:sans-serif;max-width:720px;margin:24px auto"><h1>TRAKMOTION</h1><h2>Quotation ${esc(q.no)}</h2><p>To: <b>${esc(q.leadName)}</b><br>Valid till: ${esc(q.validTill)}</p>
  <table border="1" cellpadding="6" style="border-collapse:collapse;width:100%"><tr><th align=left>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr>${q.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.qty}</td><td>${fmt(i.price)}</td><td>${fmt(i.qty*i.price)}</td></tr>`).join("")}</table>
  <p>Subtotal ${fmt(c.sub)}<br>Discount (${q.discount}%) −${fmt(c.disc)}<br>Tax (${q.tax}%) ${fmt(c.tax)}<br><b>Total ${fmt(c.total)}</b></p><p>${esc(q.terms)}</p><script>onload=()=>print()<\/script>`);w.document.close()}
+async function pipeSave(id){
+  const p=S.pipes.find(x=>x.id===id); if(!p)return;
+  const name=document.querySelector(`[data-pn="${id}"]`).value.trim().slice(0,60), raw=document.querySelector(`[data-ps="${id}"]`).value.split(",").map(x=>x.trim()).filter(Boolean);
+  const ren={}, st=[]; for(const x of raw){const m=x.split("=>").map(y=>y.trim()); if(m.length===2&&m[0]&&m[1]){ren[m[0]]=m[1];st.push(m[1])} else st.push(x)}
+  if(!name||st.length<2||new Set(st).size!==st.length||st.some(s=>s.length>40)||st.length>20)return toast("Need a name and 2 to 20 different stages (max 40 letters each)");
+  const inP=S.leads.filter(l=>pipeOf(l)===id), gone=p.stages.filter(s=>!st.includes(s)&&!ren[s]);
+  const stuck=gone.filter(s=>inP.some(l=>l.stage===s)); if(stuck.length)return toast("Move leads out of: "+stuck.join(", ")+" first, or use Old => New");
+  const mv=inP.filter(l=>ren[l.stage]); if(mv.length>400)return toast("Too many leads to rename at once");
+  const b=writeBatch(db); b.update(doc(db,"pipelines",id),{name,stages:st,updatedAt:serverTimestamp()});
+  mv.forEach(l=>b.update(doc(db,"leads",l.id),{stage:ren[l.stage]}));
+  try{await b.commit();toast("Saved")}catch(e){toast(e.message)}
+}
+async function pipeUp(id){
+  const arr=[...S.pipes].sort((a,b)=>(a.order||0)-(b.order||0)), i=arr.findIndex(x=>x.id===id); if(i<1)return;
+  const b=writeBatch(db); arr.forEach((x,k)=>{const o=k===i?i-1:k===i-1?i:k; if(o!==x.order)b.update(doc(db,"pipelines",x.id),{order:o})});
+  try{await b.commit()}catch(e){toast(e.message)}
+}
+async function pipeDel(id){
+  if(S.leads.some(l=>pipeOf(l)===id))return toast("This pipeline still has leads. Move them first.");
+  if(!confirm("Delete this pipeline?"))return;
+  try{await deleteDoc(doc(db,"pipelines",id));toast("Deleted")}catch(e){toast(e.message)}
+}
+async function pipeNew(){
+  const name=$("npn").value.trim().slice(0,60), st=$("nps").value.split(",").map(x=>x.trim()).filter(Boolean);
+  if(!name||st.length<2||st.length>20||new Set(st).size!==st.length||st.some(s=>s.length>40))return toast("Need a name and 2 to 20 different stages (max 40 letters each)");
+  try{await addDoc(collection(db,"pipelines"),{name,stages:st,order:S.pipes.length+1,createdAt:serverTimestamp(),createdBy:S.user.uid});toast("Pipeline created")}catch(e){toast(e.message)}
+}
 async function upgradeData(){
   if(!isAdm())return;let n=0;
   try{for(const c of ["leads","followups","quotes"]){const s=await getDocs(collection(db,c));let b=writeBatch(db),k=0;
@@ -464,7 +511,7 @@ function bind2(){
    for(const row of r){const p=(row[ix("phone")]||"").replace(/[^\d+]/g,"");const g=k=>ix(k)<0?"":(row[ix(k)]||"").trim();if(!g("name")||!p||seen.has(p)){skip++;continue}seen.add(p);
     try{const d=await addDoc(collection(db,"leads"),{name:g("name"),phone:p,company:g("company"),district:g("district"),source:g("source")||"Other",value:+g("value")||0,tags:g("tags").split(";").map(s=>s.trim()).filter(Boolean),priority:"normal",stage:"New",status:"open",assignedTo:S.user.uid,teamId:myTeam(),createdAt:serverTimestamp(),createdBy:S.user.uid});await log0(d.id,"Lead imported (CSV)");add++}catch(e){skip++}}
    toast(`Imported ${add}, skipped ${skip}`)};
-  on("ug",upgradeData);
+  on("ug",upgradeData);on("psave",pipeSave);on("pup",pipeUp);on("pdel",pipeDel);const npc=$("npc");if(npc)npc.onclick=()=>pipeNew();
   on("ss",async()=>{const s=$("sg").value.split(",").map(x=>x.trim()).filter(Boolean);if(s.length<2)return toast("Need at least 2 stages");try{await setDoc(doc(db,"settings","main"),{stages:s},{merge:true});toast("Stages saved")}catch(e){toast(e.message)}});
 }
 

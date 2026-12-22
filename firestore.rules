@@ -99,7 +99,17 @@ service cloud.firestore {
         && d.get('priority', 'normal') in ['low','normal','high','urgent']
         && d.get('status', 'open') in ['open','won','lost']
         && isStr(d.get('lostReason', ''), 300)
-        && d.get('autoDone', []) is list;
+        && d.get('autoDone', []) is list
+        && isStr(d.get('pipelineId', 'default'), 40) && isStr(d.get('email', ''), 120)
+        && isStr(d.get('altPhone', ''), 20) && isStr(d.get('state', ''), 60)
+        && isStr(d.get('address', ''), 300) && isStr(d.get('expectedClose', ''), 10)
+        && stageValid(d);
+    }
+    // stage must belong to the lead's pipeline ('default' = the Main pipeline, stages kept in settings/main)
+    function stageValid(d) {
+      return d.get('pipelineId', 'default') == 'default'
+        || (existsAfter(/databases/$(database)/documents/pipelines/$(d.pipelineId))
+            && d.stage in getAfter(/databases/$(database)/documents/pipelines/$(d.pipelineId)).data.stages);
     }
     match /leads/{id} {
       allow read: if canSee(resource.data);
@@ -125,6 +135,20 @@ service cloud.firestore {
           && request.resource.data.at == request.time;
         allow update, delete: if false;   // append-only audit trail
       }
+    }
+
+    // ---------- pipelines (admin managed) ----------
+    function pipeOk(d) {
+      return d.keys().hasOnly(['name','stages','order','createdAt','createdBy','updatedAt'])
+        && d.keys().hasAll(['name','stages','order'])
+        && isStr(d.name, 60) && d.name.size() > 0
+        && d.stages is list && d.stages.size() >= 2 && d.stages.size() <= 20
+        && d.order is number;
+    }
+    match /pipelines/{id} {
+      allow read: if ok();
+      allow create, update: if adm() && id != 'default' && pipeOk(request.resource.data);
+      allow delete: if adm() && id != 'default';
     }
 
     // ---------- followups ----------
