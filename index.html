@@ -469,7 +469,7 @@ async function pipeDel(id){
   try{await deleteDoc(doc(db,"pipelines",id));toast("Deleted")}catch(e){toast(e.message)}
 }
 async function pipeNew(){
-  const name=$("npn").value.trim().slice(0,60), st=$("nps").value.split(",").map(x=>x.trim()).filter(Boolean);
+  const name=document.getElementById("npn").value.trim().slice(0,60), st=document.getElementById("nps").value.split(",").map(x=>x.trim()).filter(Boolean);
   if(!name||st.length<2||st.length>20||new Set(st).size!==st.length||st.some(s=>s.length>40))return toast("Need a name and 2 to 20 different stages (max 40 letters each)");
   try{await addDoc(collection(db,"pipelines"),{name,stages:st,order:S.pipes.length+1,createdAt:serverTimestamp(),createdBy:S.user.uid});toast("Pipeline created")}catch(e){toast(e.message)}
 }
@@ -511,7 +511,7 @@ function bind2(){
    for(const row of r){const p=(row[ix("phone")]||"").replace(/[^\d+]/g,"");const g=k=>ix(k)<0?"":(row[ix(k)]||"").trim();if(!g("name")||!p||seen.has(p)){skip++;continue}seen.add(p);
     try{const d=await addDoc(collection(db,"leads"),{name:g("name"),phone:p,company:g("company"),district:g("district"),source:g("source")||"Other",value:+g("value")||0,tags:g("tags").split(";").map(s=>s.trim()).filter(Boolean),priority:"normal",stage:"New",status:"open",assignedTo:S.user.uid,teamId:myTeam(),createdAt:serverTimestamp(),createdBy:S.user.uid});await log0(d.id,"Lead imported (CSV)");add++}catch(e){skip++}}
    toast(`Imported ${add}, skipped ${skip}`)};
-  on("ug",upgradeData);on("psave",pipeSave);on("pup",pipeUp);on("pdel",pipeDel);const npc=$("npc");if(npc)npc.onclick=()=>pipeNew();
+  on("ug",upgradeData);const pb=(a,fn)=>document.querySelectorAll(`[data-${a}]`).forEach(b=>b.onclick=()=>fn(b.dataset[a]).catch(x=>toast(x.message)));pb("psave",pipeSave);pb("pup",pipeUp);pb("pdel",pipeDel);const npc=$("npc");if(npc)npc.onclick=()=>pipeNew().catch(x=>toast(x.message));
   on("ss",async()=>{const s=$("sg").value.split(",").map(x=>x.trim()).filter(Boolean);if(s.length<2)return toast("Need at least 2 stages");try{await setDoc(doc(db,"settings","main"),{stages:s},{merge:true});toast("Stages saved")}catch(e){toast(e.message)}});
 }
 
