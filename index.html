@@ -53,7 +53,14 @@ import {getFirestore,collection,doc,addDoc,setDoc,updateDoc,onSnapshot,query,whe
 // ---- CONFIG: paste your NEW Firebase project config here ----
 // Paste your NEW Firebase project's web config here (Project settings > Your apps > Web).
 // These values are public identifiers, not secrets. Access is enforced by firestore.rules.
-const DEFAULT_CFG = null; // optional: owner may embed the PUBLIC web config here
+const DEFAULT_CFG = { // public web identifiers (not secrets); access is protected by Firestore rules
+  apiKey: "AIzaSyCh2cH7GXoN_9q2_BlI-dIzCDACRL72_-Y",
+  authDomain: "trakmotion-crm.firebaseapp.com",
+  projectId: "trakmotion-crm",
+  storageBucket: "trakmotion-crm.firebasestorage.app",
+  messagingSenderId: "559557303528",
+  appId: "1:559557303528:web:caf4d21968b444eae7fd5d"
+};
 let firebaseConfig = DEFAULT_CFG; try { firebaseConfig = firebaseConfig || JSON.parse(localStorage.getItem("tm_fbcfg") || "null"); } catch (e) {}
 
 // Rule-based follow-up intelligence. Works with no AI provider. An AI provider
