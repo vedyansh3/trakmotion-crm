@@ -139,7 +139,7 @@ test('12 lead stage must belong to its pipeline', async () => {
   await assertSucceeds(updateDoc(doc(as('eA1'),'leads','LA1'), {pipelineId:'P1', stage:'Visit'}));
   await assertFails(updateDoc(doc(as('eA1'),'leads','LA1'), {pipelineId:'P1', stage:'Nope'}));
   await assertFails(updateDoc(doc(as('eA1'),'leads','LA1'), {pipelineId:'NOPE', stage:'New'}));
-  await assertSucceeds(updateDoc(doc(as('eA1'),'leads','LA1'), {stage:'Anything in default'}));
+  await assertSucceeds(updateDoc(doc(as('eA2'),'leads','LA2'), {stage:'Anything in default'}));
   await assertSucceeds(updateDoc(doc(as('eA1'),'leads','LP1'), {stage:'Won'}));
 });
 test('13 admin renames a stage and moves its leads in one batch', async () => {
